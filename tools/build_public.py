@@ -12,7 +12,8 @@ import re
 import sys
 from pathlib import Path
 
-PRIVATE_KEYS = {'pdf', 'src', 'add'}
+# u は「本研究での使いどころ」。未発表の論文の構想なので公開しない。
+PRIVATE_KEYS = {'pdf', 'src', 'add', 'u'}
 
 # (雛形の正規表現, 置き換え後)。どれも1か所だけに一致しなければならない。
 EDITS = [

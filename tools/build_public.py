@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """研究マップの公開版 index.html を作る。
 
-使い方: python3 -I tools/build_public.py <research-map フォルダ>
+使い方: python3 -I tools/build_public.py <research-map フォルダ> [--with-benchmark]
 
 元データから、公開しない情報（GoogleドライブのファイルIDとリンク、
 手元のPDFの一覧、作業用の項目）を除いてから index.html を書き出す。
+ベンチマークのページは、未発表の研究の概要と先行研究との比較を含むので、
+--with-benchmark を付けたときだけ載せる。
 雛形が変わって除ききれないときは、書き出さずにエラーで止まる。
 """
 import json
@@ -13,42 +15,69 @@ import sys
 from pathlib import Path
 
 # u は「本研究での使いどころ」。未発表の論文の構想なので公開しない。
-PRIVATE_KEYS = {'pdf', 'src', 'add', 'u'}
+PRIVATE_KEYS = {'pdf', 'src', 'u'}
 
 # (雛形の正規表現, 置き換え後)。どれも1か所だけに一致しなければならない。
 EDITS = [
     (r'<button class="chip" id="fpdf">', '<button class="chip" id="fpdf" hidden>'),
     (r'\$\{o\.pdf\?`<a class="p" href="https://drive\.google\.com/.*?</a>`:\'\'\}', ''),
     (r"const u=U\.filter\(.*?</details>`:'';", ''),
-    (r"<div><b>\$\{items\.filter\(o=>o\.pdf\)\.length\}</b>手元にPDFあり</div>", ''),
+    (r"<div><b>\$\{st\.v==='H'\?BM\.length:items\.filter\(o=>o\.pdf\)\.length\}</b>\$\{st\.v==='H'\?'ベンチマーク論文':'手元にPDFあり'\}</div>",
+     "${st.v==='H'&&BM.length?`<div><b>${BM.length}</b>ベンチマーク論文</div>`:''}"),
     (r'「手元にPDFあり」で、博士研究フォルダにある文献だけに絞れます。', ''),
     (r'手元のPDF、出版社のページ、Google Scholarへのリンク', '出版社のページとGoogle Scholarへのリンク'),
     (r'博士研究フォルダのPDFを題名から機械的に照合して登録したもので、', '題名から機械的に照合して登録したもので、'),
     (r'要点未記入。博士研究フォルダのPDFを題名から照合して登録しました。', '要点未記入。題名から照合して登録しました。'),
     (r'</style>', '[hidden]{display:none!important}\n</style>'),
 ]
-FORBIDDEN = ['drive.google', 'docs.google', 'claude.ai', '博士研究フォルダ', '/mnt/', 'マイドライブ']
+# ベンチマークのページと、そこへの入口を除く。
+NO_BENCHMARK_EDITS = [
+    (r'(?m)^<meta name="claude:search".*\n', ''),
+    (r'<a href="#benchmark" data-v="B">ベンチマーク</a>', ''),
+    (r'(?m)^<p><b>ベンチマーク。</b>.*</p>\n', ''),
+    (r'先行研究の5つの領域、本研究と比べるべきベンチマーク論文、論文の投稿先を', '先行研究の5つの領域と、論文の投稿先を'),
+    (r"ft:'5つの領域、ベンチマーク、投稿先'", "ft:'5つの領域と投稿先'"),
+    (r'中央を選ぶと、本研究と比べるべき研究を並べたベンチマークのページへ、右下の', '右下の'),
+    (r"(?m)^B:\{hash:'benchmark'.*\n.*\n", ''),
+    (r"st\.v==='B'\?`<b>読み方。</b>色のついた右上.*?`:v\.say", 'v.say'),
+    (r"'HBWKRPGJ'", "'HWKRPGJ'"),
+    (r'<a class="jmp" href="#benchmark">ベンチマークを見る</a>', ''),
+    (r'<g class="hubc" data-v="B" tabindex="0" role="link" aria-label="ベンチマークのマップ">', '<g>'),
+    (r'<text x="600" y="332"[^>]*>★ ベンチマーク \$\{BM\.length\}件を見る</text>', ''),
+    (r'>\d+名・\d+回・M-GTA</text>', '></text>'),
+    (r'(?ms)^B:\(\)=>`<h2>本研究と、必ず比べる研究の比較表.*?(?=^[A-Z]:\(\)=>)', ''),
+    (r'(?s)<h2>本研究に最も近い研究</h2>.*?(?=<h2 style="margin-top:44px">このマップの使い方</h2>)', ''),
+    (r"\['比べる研究から入る',.*?,1\],", ''),
+]
+NO_BENCHMARK_FORBIDDEN = [r'\d+名・\d+回', r'\d+回のインタビュー', '#benchmark', '★ ベンチマーク']
+FORBIDDEN = [r'drive\.google', r'docs\.google', r'claude\.ai', '博士研究フォルダ', '/mnt/', 'マイドライブ']
 
 
 def main():
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    benchmark = '--with-benchmark' in args
+    args = [a for a in args if a != '--with-benchmark']
+    if len(args) != 1:
         sys.exit(__doc__)
-    src = Path(sys.argv[1])
+    edits = EDITS + ([] if benchmark else NO_BENCHMARK_EDITS)
+    private = PRIVATE_KEYS | (set() if benchmark else {'bm'})
+    forbidden = FORBIDDEN + ([] if benchmark else NO_BENCHMARK_FORBIDDEN)
+    src = Path(args[0])
     load = lambda name: json.loads((src / name).read_text(encoding='utf-8'))
     data, unsorted, meta, journals = map(load, ('data.json', 'unsorted.json', 'meta.json', 'journals.json'))
     html = (src / 'template.html').read_text(encoding='utf-8')
 
-    for pattern, replacement in EDITS:
+    for pattern, replacement in edits:
         html, count = re.subn(pattern, lambda _: replacement, html)
         if count != 1:
             sys.exit(f'雛形が変わっています（一致 {count} 件）: {pattern}')
 
-    public = [{k: v for k, v in o.items() if k not in PRIVATE_KEYS} for o in data]
+    public = [{k: v for k, v in o.items() if k not in private} for o in data]
     dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     for mark, value in (
         ('__DATA__', public),
         ('__UNSORTED__', []),
-        ('__META__', {k: meta[k] for k in ('updated', 'next', 'latest')}),
+        ('__META__', {k: meta[k] for k in ('updated', 'next', 'latest', 'round') if k in meta}),
         ('__JOURNALS__', journals),
     ):
         if html.count(mark) != 1:
@@ -56,7 +85,7 @@ def main():
         html = html.replace(mark, dump(value))
 
     ids = [o['pdf'] for o in data if o.get('pdf')] + [o['id'] for o in unsorted]
-    leaks = [w for w in FORBIDDEN + ids if w in html]
+    leaks = [w for w in ids if w in html] + [w for w in forbidden if re.search(w, html)]
     leaks += re.findall(r'[\w.+-]+@[\w-]+\.[\w.]+', html)
     if leaks:
         sys.exit(f'公開しない情報が残っています: {leaks[:5]}')

@@ -28,6 +28,10 @@ EDITS = [
     (r'手元のPDF、出版社のページ、Google Scholarへのリンク', '出版社のページとGoogle Scholarへのリンク'),
     (r'博士研究フォルダのPDFを題名から機械的に照合して登録したもので、', '題名から機械的に照合して登録したもので、'),
     (r'要点未記入。博士研究フォルダのPDFを題名から照合して登録しました。', '要点未記入。題名から照合して登録しました。'),
+    # 論文の構想にあたる節
+    (r'<h2 style="margin-top:44px">本研究の方法の節で書くこと（提案）</h2>\$\{cards\(\[\[.*?\]\]\)\}', ''),
+    (r'<h2 style="margin-top:44px">本研究での使いどころ（提案）</h2>\$\{cards\(\[\[.*?\]\]\)\}', ''),
+    (r'学生を「[^」]*」として位置づけるための文献を並べました', '文献を並べました'),
     (r'</style>', '[hidden]{display:none!important}\n</style>'),
 ]
 # ベンチマークのページと、そこへの入口を除く。
@@ -35,12 +39,12 @@ NO_BENCHMARK_EDITS = [
     (r'(?m)^<meta name="claude:search".*\n', ''),
     (r'<a href="#benchmark" data-v="B">ベンチマーク</a>', ''),
     (r'(?m)^<p><b>ベンチマーク。</b>.*</p>\n', ''),
-    (r'先行研究の5つの領域、本研究と比べるべきベンチマーク論文、論文の投稿先を', '先行研究の5つの領域と、論文の投稿先を'),
-    (r"ft:'5つの領域、ベンチマーク、投稿先'", "ft:'5つの領域と投稿先'"),
+    (r'つの領域、本研究と比べるべきベンチマーク論文、論文の投稿先を', 'つの領域と、論文の投稿先を'),
+    (r'つの領域、ベンチマーク、投稿先', 'つの領域と投稿先'),
     (r'中央を選ぶと、本研究と比べるべき研究を並べたベンチマークのページへ、右下の', '右下の'),
     (r"(?m)^B:\{hash:'benchmark'.*\n.*\n", ''),
     (r"st\.v==='B'\?`<b>読み方。</b>色のついた右上.*?`:v\.say", 'v.say'),
-    (r"'HBWKRPGJ'", "'HWKRPGJ'"),
+    (r"\[\.\.\.'HB(?=[A-Z]+'\]\.filter)", "[...'H"),
     (r'<a class="jmp" href="#benchmark">ベンチマークを見る</a>', ''),
     (r'<g class="hubc" data-v="B" tabindex="0" role="link" aria-label="ベンチマークのマップ">', '<g>'),
     (r'<text x="600" y="332"[^>]*>★ ベンチマーク \$\{BM\.length\}件を見る</text>', ''),
@@ -50,7 +54,7 @@ NO_BENCHMARK_EDITS = [
     (r"\['比べる研究から入る',.*?,1\],", ''),
 ]
 NO_BENCHMARK_FORBIDDEN = [r'\d+名・\d+回', r'\d+回のインタビュー', '#benchmark', '★ ベンチマーク']
-FORBIDDEN = [r'drive\.google', r'docs\.google', r'claude\.ai', '博士研究フォルダ', '/mnt/', 'マイドライブ']
+FORBIDDEN = [r'drive\.google', r'docs\.google', r'claude\.ai', '博士研究フォルダ', '（提案）</h2>', '/mnt/', 'マイドライブ']
 
 
 def main():

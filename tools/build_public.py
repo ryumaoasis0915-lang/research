@@ -28,12 +28,13 @@ EDITS = [
     (r'手元のPDF、出版社のページ、Google Scholarへのリンク', '出版社のページとGoogle Scholarへのリンク'),
     (r'博士研究フォルダのPDFを題名から機械的に照合して登録したもので、', '題名から機械的に照合して登録したもので、'),
     (r'要点未記入。博士研究フォルダのPDFを題名から照合して登録しました。', '要点未記入。題名から照合して登録しました。'),
-    # 論文の構想にあたる節
-    (r'<h2 style="margin-top:44px">本研究の方法の節で書くこと（提案）</h2>\$\{cards\(\[\[.*?\]\]\)\}', ''),
-    (r'<h2 style="margin-top:44px">本研究での使いどころ（提案）</h2>\$\{cards\(\[\[.*?\]\]\)\}', ''),
+    (r'\$\{o\.u\?`<h4>本研究での使いどころ（提案）</h4>.*?`:\'\'\}', ''),
     (r'学生を「[^」]*」として位置づけるための文献を並べました', '文献を並べました'),
     (r'</style>', '[hidden]{display:none!important}\n</style>'),
 ]
+# 論文の構想にあたる節。見出しが「（提案）」で終わる節を、数や見出しの段によらず除く。
+SUGGESTIONS = r'<h(\d)[^>]*>[^<]*（提案）</h\1>\$\{cards\(\[\[.*?\]\]\)\}'
+
 # ベンチマークのページと、そこへの入口を除く。
 NO_BENCHMARK_EDITS = [
     (r'(?m)^<meta name="claude:search".*\n', ''),
@@ -54,7 +55,7 @@ NO_BENCHMARK_EDITS = [
     (r"\['比べる研究から入る',.*?,1\],", ''),
 ]
 NO_BENCHMARK_FORBIDDEN = [r'\d+名・\d+回', r'\d+回のインタビュー', '#benchmark', '★ ベンチマーク']
-FORBIDDEN = [r'drive\.google', r'docs\.google', r'claude\.ai', '博士研究フォルダ', '（提案）</h2>', '/mnt/', 'マイドライブ']
+FORBIDDEN = [r'drive\.google', r'docs\.google', r'claude\.ai', '博士研究フォルダ', '（提案）', '/mnt/', 'マイドライブ']
 
 
 def main():
@@ -75,6 +76,8 @@ def main():
         html, count = re.subn(pattern, lambda _: replacement, html)
         if count != 1:
             sys.exit(f'雛形が変わっています（一致 {count} 件）: {pattern}')
+
+    html = re.sub(SUGGESTIONS, '', html)
 
     public = [{k: v for k, v in o.items() if k not in private} for o in data]
     dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')

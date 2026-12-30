@@ -30,6 +30,8 @@ EDITS = [
     (r'要点未記入。博士研究フォルダのPDFを題名から照合して登録しました。', '要点未記入。題名から照合して登録しました。'),
     (r'\$\{o\.u\?`<h4>本研究での使いどころ（提案）</h4>.*?`:\'\'\}', ''),
     (r'学生を「[^」]*」として位置づけるための文献を並べました', '文献を並べました'),
+    (r'学生を「[^」]*」として位置づける理論を確認します', '学生をよそ者として捉える理論を確認します'),
+    (r"\['学生という[^']*','学生は、[^。']*。内部者に", "['学生とよそ者論','内部者に"),
     (r'</style>', '[hidden]{display:none!important}\n</style>'),
 ]
 # 論文の構想にあたる節。見出しが「（提案）」で終わる節を、数や見出しの段によらず除く。
@@ -51,11 +53,13 @@ NO_BENCHMARK_EDITS = [
     (r'<text x="600" y="332"[^>]*>★ ベンチマーク \$\{BM\.length\}件を見る</text>', ''),
     (r'>\d+名・\d+回・M-GTA</text>', '></text>'),
     (r'(?ms)^B:\(\)=>`<h2>本研究と、必ず比べる研究の比較表.*?(?=^[A-Z]:\(\)=>)', ''),
-    (r'(?s)<h2>本研究に最も近い研究</h2>.*?(?=<h2 style="margin-top:44px">このマップの使い方</h2>)', ''),
+    (r'(?s)<h2[^>]*>本研究に最も近い研究</h2>.*?(?=<h2 style="margin-top:44px">このマップの使い方</h2>)', ''),
+    (r"(?m)^B:\[\['右上が本研究の位置'.*\n", ''),
+    (r"\['benchmark','比べる論文を決める',.*?\],", ''),
     (r"\['比べる研究から入る',.*?,1\],", ''),
 ]
 NO_BENCHMARK_FORBIDDEN = [r'\d+名・\d+回', r'\d+回のインタビュー', '#benchmark', '★ ベンチマーク']
-FORBIDDEN = [r'drive\.google', r'docs\.google', r'claude\.ai', '博士研究フォルダ', '（提案）', '/mnt/', 'マイドライブ']
+FORBIDDEN = [r'drive\.google', r'docs\.google', r'claude\.ai', '博士研究フォルダ', '（提案）', '若いよそ者', '/mnt/', 'マイドライブ']
 
 
 def main():
@@ -69,7 +73,8 @@ def main():
     forbidden = FORBIDDEN + ([] if benchmark else NO_BENCHMARK_FORBIDDEN)
     src = Path(args[0])
     load = lambda name: json.loads((src / name).read_text(encoding='utf-8'))
-    data, unsorted, meta, journals = map(load, ('data.json', 'unsorted.json', 'meta.json', 'journals.json'))
+    data, unsorted, meta, journals, trends = map(
+        load, ('data.json', 'unsorted.json', 'meta.json', 'journals.json', 'trends.json'))
     html = (src / 'template.html').read_text(encoding='utf-8')
 
     for pattern, replacement in edits:
@@ -86,10 +91,15 @@ def main():
         ('__UNSORTED__', []),
         ('__META__', {k: meta[k] for k in ('updated', 'next', 'latest', 'round') if k in meta}),
         ('__JOURNALS__', journals),
+        ('__TRENDS__', {k: trends[k] for k in ('date', 'topics', 'themes')}),
     ):
         if html.count(mark) != 1:
             sys.exit(f'雛形の {mark} が1か所ではありません')
         html = html.replace(mark, dump(value))
+
+    unfilled = re.findall(r'__[A-Z]+__', html)
+    if unfilled:
+        sys.exit(f'埋められていない印があります: {unfilled}')
 
     ids = [o['pdf'] for o in data if o.get('pdf')] + [o['id'] for o in unsorted]
     leaks = [w for w in ids if w in html] + [w for w in forbidden if re.search(w, html)]

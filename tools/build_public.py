@@ -32,6 +32,8 @@ EDITS = [
     (r'学生を「[^」]*」として位置づけるための文献を並べました', '文献を並べました'),
     (r'学生を「[^」]*」として位置づける理論を確認します', '学生をよそ者として捉える理論を確認します'),
     (r"\['学生という[^']*','学生は、[^。']*。内部者に", "['学生とよそ者論','内部者に"),
+    (r",\['h','[^']*（提案）'\]", ''),
+    (r"本研究との関係:o\.sm\?\.h\|\|'',", ''),
     (r'</style>', '[hidden]{display:none!important}\n</style>'),
 ]
 # 論文の構想にあたる節。見出しが「（提案）」で終わる節を、数や見出しの段によらず除く。
@@ -73,8 +75,9 @@ def main():
     forbidden = FORBIDDEN + ([] if benchmark else NO_BENCHMARK_FORBIDDEN)
     src = Path(args[0])
     load = lambda name: json.loads((src / name).read_text(encoding='utf-8'))
-    data, unsorted, meta, journals, trends = map(
-        load, ('data.json', 'unsorted.json', 'meta.json', 'journals.json', 'trends.json'))
+    data, unsorted, meta, journals, trends, glossary = map(
+        load, ('data.json', 'unsorted.json', 'meta.json', 'journals.json', 'trends.json',
+               'glossary.json'))
     html = (src / 'template.html').read_text(encoding='utf-8')
 
     for pattern, replacement in edits:
@@ -83,8 +86,15 @@ def main():
             sys.exit(f'雛形が変わっています（一致 {count} 件）: {pattern}')
 
     html = re.sub(SUGGESTIONS, '', html)
+    # 雛形で年表の枠と文献ボタンが同じクラス名 tl を使い、年表が楕円に切り取られるのを防ぐ。
+    # 雛形側で直れば、どちらも一致しなくなり何もしない。
+    html = re.sub(r'(?m)^\.tl(?=\{font:|:hover)', 'button.tl', html)
+    html = html.replace('body.home .tl,', 'body.home div.tl,')
 
     public = [{k: v for k, v in o.items() if k not in private} for o in data]
+    for o in public:
+        if 'sm' in o:  # h は「このマップでの使いどころ（提案）」
+            o['sm'] = {k: v for k, v in o['sm'].items() if k != 'h'}
     dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     for mark, value in (
         ('__DATA__', public),
@@ -92,6 +102,7 @@ def main():
         ('__META__', {k: meta[k] for k in ('updated', 'next', 'latest', 'round') if k in meta}),
         ('__JOURNALS__', journals),
         ('__TRENDS__', {k: trends[k] for k in ('date', 'topics', 'themes')}),
+        ('__GLOSS__', glossary),
     ):
         if html.count(mark) != 1:
             sys.exit(f'雛形の {mark} が1か所ではありません')
@@ -102,7 +113,8 @@ def main():
         sys.exit(f'埋められていない印があります: {unfilled}')
 
     ids = [o['pdf'] for o in data if o.get('pdf')] + [o['id'] for o in unsorted]
-    leaks = [w for w in ids if w in html] + [w for w in forbidden if re.search(w, html)]
+    ideas = [t for o in data for t in (o.get('u'), o.get('sm', {}).get('h')) if t]
+    leaks = [w for w in ids + [dump(t)[1:-1] for t in ideas] if w in html] + [w for w in forbidden if re.search(w, html)]
     leaks += re.findall(r'[\w.+-]+@[\w-]+\.[\w.]+', html)
     if leaks:
         sys.exit(f'公開しない情報が残っています: {leaks[:5]}')
